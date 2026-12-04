@@ -102,8 +102,8 @@ docker compose -f docker-compose.full-stack.yml up --build
 
 Das startet:
 - **PostgreSQL** — Datenbank (intern, kein externer Port)
-- **Backend** — Spring Boot auf Port 8080
-- **Frontend** — Nginx auf Port 3000
+- **Backend** — Spring Boot auf Port 8080 (optional von außen erreichbar, z. B. für Swagger oder Health-Checks)
+- **Frontend** — Nginx auf Port 3000; leitet REST (`/games`, `/auth`, `/profile`) und WebSocket (`/ws`) an das Backend weiter (`nginx.compose.conf`)
 
 > **Tipp:** Mit `-d` im Hintergrund starten:
 > ```bash
@@ -128,7 +128,7 @@ http://<HOST-IP>:3000
 
 ### Firewall konfigurieren
 
-Ports **3000** (Frontend) und **8080** (Backend/WebSocket) müssen für eingehende Verbindungen freigegeben sein.
+Für das Spielen reicht **Port 3000**: Das Frontend leitet alle Anfragen an das Backend weiter. Port 8080 muss nur freigegeben werden, wenn das Backend direkt erreichbar sein soll.
 
 **Windows (PowerShell als Admin):**
 ```powershell
@@ -157,7 +157,7 @@ docker compose -f docker-compose.full-stack.yml down -v
 |---------|--------|
 | Seite nicht erreichbar | Firewall-Regeln prüfen |
 | „502 Bad Gateway" | Backend noch nicht gestartet — warten oder Logs prüfen |
-| WebSocket schlägt fehl | Port 3000 muss offen sein |
+| WebSocket schlägt fehl | Port 3000 muss offen sein; `nginx.compose.conf` muss im Frontend-Container unter `/etc/nginx/conf.d/default.conf` eingebunden sein |
 | Keine Lobby-Verbindung | Alle Geräte im selben LAN/WLAN? |
 | Build schlägt fehl | `docker compose build --no-cache` |
 
