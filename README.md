@@ -173,6 +173,7 @@ Für einen Server im Internet läuft zusätzlich **Caddy** davor (`docker-compos
    ```
 
 Hinweise:
+- **Registrierung abschalten:** In der `.env` `REGISTRATION_ENABLED=false` setzen und den Stack mit demselben `up -d`-Befehl neu starten (nur das Backend wird neu erstellt). Das Backend lehnt `POST /auth/register` dann mit 403 ab, das Frontend blendet die Registrieren-Buttons zur Laufzeit aus (kein neuer Frontend-Build nötig). Bestehende Accounts können sich weiter anmelden. Ohne die Variable ist die Registrierung an.
 - Die Zertifikate liegen im Ordner `caddy-data/` (von Git ignoriert). Nicht löschen: Let's Encrypt begrenzt, wie oft pro Hostname ein Zertifikat ausgestellt wird. Der Ordner ist absichtlich kein Docker-Volume, damit `down -v` ihn nicht entfernt.
 - Es wird Docker Compose **2.24 oder neuer** gebraucht (`!reset`).
 - Der Browser verbindet den WebSocket automatisch über `wss://`.
