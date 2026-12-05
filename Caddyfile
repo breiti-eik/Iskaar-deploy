@@ -1,0 +1,20 @@
+# Caddy in front of the compose stack (ISKAAR-0106), used with docker-compose.https.yml.
+#
+# Caddy is the only public entry point. It obtains and renews the Let's Encrypt certificate for
+# PUBLIC_HOST by itself (HTTP-01 challenge, needs ports 80 and 443), redirects HTTP to HTTPS and
+# forwards everything to the frontend container. The frontend's nginx serves the app and forwards
+# REST and WebSocket requests to the backend (nginx.compose.conf).
+#
+# For PUBLIC_HOST=localhost Caddy uses its own local test CA instead of Let's Encrypt.
+
+{
+	# HTTP/3 needs UDP port 443, which is not published; clients use HTTP/2.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$PUBLIC_HOST} {
+	encode zstd gzip
+	reverse_proxy frontend:80
+}
