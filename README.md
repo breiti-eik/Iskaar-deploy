@@ -153,6 +153,34 @@ docker compose -f docker-compose.full-stack.yml down
 docker compose -f docker-compose.full-stack.yml down -v
 ```
 
+### HTTPS für den Server (Testbetrieb)
+
+Für einen Server im Internet läuft zusätzlich **Caddy** davor (`docker-compose.https.yml`). Caddy holt und erneuert das Let's-Encrypt-Zertifikat selbst, leitet HTTP auf HTTPS um und ist der einzige öffentliche Einstieg (Ports **80** und **443**). Die Ports 3000 und 8080 werden in diesem Modus nicht mehr veröffentlicht. Ohne HTTPS gehen Passwörter und Tokens der Accounts im Klartext übers Netz, deshalb gehört dieser Modus auf jeden öffentlichen Server.
+
+1. **Hostnamen wählen:**
+   - ohne DNS: die IP-Adresse des Servers mit Bindestrichen plus `.sslip.io`, z. B. `203-0-113-5.sslip.io`
+   - mit eigener Domain: einen `A`-Eintrag anlegen, z. B. `test.iskaar.com` → IP des Servers. Bei Cloudflare den Eintrag auf „Nur DNS“ (graue Wolke) stellen.
+2. **`.env` anlegen:** `.env.example` nach `.env` kopieren und `PUBLIC_HOST` setzen (die Datei wird von Git ignoriert).
+3. **Starten:**
+   ```bash
+   docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml up --build -d
+   ```
+4. **Firewall:** Ports 80 und 443 eingehend freigeben (80 braucht Let's Encrypt für die Prüfung).
+5. **Prüfen:**
+   ```bash
+   curl -I https://<PUBLIC_HOST>/games        # HTTP/2 200
+   curl -I http://<PUBLIC_HOST>/              # 308, Location: https://...
+   ```
+
+Hinweise:
+- **Registrierung abschalten:** In der `.env` `REGISTRATION_ENABLED=false` setzen und den Stack mit demselben `up -d`-Befehl neu starten (nur das Backend wird neu erstellt). Das Backend lehnt `POST /auth/register` dann mit 403 ab, das Frontend blendet die Registrieren-Buttons zur Laufzeit aus (kein neuer Frontend-Build nötig). Bestehende Accounts können sich weiter anmelden. Ohne die Variable ist die Registrierung an.
+- Die Zertifikate liegen im Ordner `caddy-data/` (von Git ignoriert). Nicht löschen: Let's Encrypt begrenzt, wie oft pro Hostname ein Zertifikat ausgestellt wird. Der Ordner ist absichtlich kein Docker-Volume, damit `down -v` ihn nicht entfernt.
+- Es wird Docker Compose **2.24 oder neuer** gebraucht (`!reset`).
+- Der Browser verbindet den WebSocket automatisch über `wss://`.
+- Das Backend läuft mit dem Profil `local,docker` und erlaubt alle CORS-Origins. Für den Testbetrieb ist das gewollt.
+- Lokal testen: `PUBLIC_HOST=localhost` (Caddy nutzt dann seine eigene Test-CA, der Browser zeigt eine Warnung). Ist Port 80 belegt, `HTTP_PORT=8081` in der `.env` setzen.
+- Fehlersuche: `docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml logs caddy`. Typische Ursachen sind ein DNS-Eintrag auf die falsche IP oder eine geschlossene Firewall für Port 80/443.
+
 ### Troubleshooting
 
 | Problem | Lösung |

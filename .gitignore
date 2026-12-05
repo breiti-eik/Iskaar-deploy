@@ -10,3 +10,5 @@ Thumbs.db
 # Secrets (echte Werte niemals committen)
 *.env
 secrets/
+# Caddy certificates and state (ISKAAR-0106)
+caddy-data/
