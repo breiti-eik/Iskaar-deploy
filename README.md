@@ -105,6 +105,8 @@ Das startet:
 - **Backend** — Spring Boot auf Port 8080 (optional von außen erreichbar, z. B. für Swagger oder Health-Checks)
 - **Frontend** — Nginx auf Port 3000; leitet REST (`/games`, `/auth`, `/profile`) und WebSocket (`/ws`) an das Backend weiter (`nginx.compose.conf`)
 
+> **Speicher:** Das Backend ist auf 1,5 GiB (1536 MiB) begrenzt und die JVM richtet ihren Heap danach aus (`-XX:MaxRAMPercentage=50`). Das passt zu einem Server mit 2 vCPU und 4 GB RAM. Gemessene Werte und Begründung: [`docs/BACKEND-MEMORY.md`](docs/BACKEND-MEMORY.md).
+
 > **Tipp:** Mit `-d` im Hintergrund starten:
 > ```bash
 > docker compose -f docker-compose.full-stack.yml up --build -d

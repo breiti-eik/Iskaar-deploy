@@ -21,6 +21,8 @@ services:
       SPRING_DATASOURCE_USERNAME: iskaar
       SPRING_DATASOURCE_PASSWORD: iskaar
       SPRING_PROFILES_ACTIVE: local,docker
+    # Memory limit of the backend; the JVM sizes its heap relative to it (ISKAAR-0105).
+    mem_limit: 1536m
     ports:
       - "8080:8080"
     depends_on:
