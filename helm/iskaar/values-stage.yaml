@@ -6,11 +6,11 @@ backend:
   replicas: 1
   resources:
     requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
+      cpu: 200m
       memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 1536Mi
 
 frontend:
   replicas: 1

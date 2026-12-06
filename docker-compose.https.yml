@@ -1,0 +1,31 @@
+# HTTPS for a server in the internet (ISKAAR-0106). Use together with the full stack file:
+#
+#   docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml up --build -d
+#
+# Needs PUBLIC_HOST in a .env file next to this file (see .env.example) and Docker Compose 2.24 or
+# newer (the !reset tag). Caddy becomes the only public entry point on ports 80 and 443; the frontend
+# (3000) and backend (8080) ports are no longer published.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in .env, e.g. test.iskaar.com or 203-0-113-5.sslip.io}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates live in the repository folder (not in a named volume), so that "down -v" cannot delete
+      # them: Let's Encrypt limits how many certificates it issues per host name.
+      - ./caddy-data/data:/data
+      - ./caddy-data/config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+
+  frontend:
+    ports: !reset []
+
+  backend:
+    ports: !reset []

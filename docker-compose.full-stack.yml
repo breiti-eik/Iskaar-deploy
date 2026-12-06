@@ -21,6 +21,10 @@ services:
       SPRING_DATASOURCE_USERNAME: iskaar
       SPRING_DATASOURCE_PASSWORD: iskaar
       SPRING_PROFILES_ACTIVE: local,docker
+      # Account registration on/off (ISKAAR-0109). Set REGISTRATION_ENABLED=false in .env to switch it off.
+      ISKAAR_REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+    # Memory limit of the backend; the JVM sizes its heap relative to it (ISKAAR-0105).
+    mem_limit: 1536m
     ports:
       - "8080:8080"
     depends_on:
@@ -32,6 +36,9 @@ services:
       context: ../iskaarFE/iskaar-frontend
     ports:
       - "3000:80"
+    volumes:
+      # Forwards REST and WebSocket requests to the backend (ISKAAR-0104); the image stays unchanged.
+      - ./nginx.compose.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       backend:
         condition: service_started

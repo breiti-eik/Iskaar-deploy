@@ -102,8 +102,10 @@ docker compose -f docker-compose.full-stack.yml up --build
 
 Das startet:
 - **PostgreSQL** — Datenbank (intern, kein externer Port)
-- **Backend** — Spring Boot auf Port 8080
-- **Frontend** — Nginx auf Port 3000
+- **Backend** — Spring Boot auf Port 8080 (optional von außen erreichbar, z. B. für Swagger oder Health-Checks)
+- **Frontend** — Nginx auf Port 3000; leitet REST (`/games`, `/auth`, `/profile`) und WebSocket (`/ws`) an das Backend weiter (`nginx.compose.conf`)
+
+> **Speicher:** Das Backend ist auf 1,5 GiB (1536 MiB) begrenzt und die JVM richtet ihren Heap danach aus (`-XX:MaxRAMPercentage=50`). Das passt zu einem Server mit 2 vCPU und 4 GB RAM. Gemessene Werte und Begründung: [`docs/BACKEND-MEMORY.md`](docs/BACKEND-MEMORY.md).
 
 > **Tipp:** Mit `-d` im Hintergrund starten:
 > ```bash
@@ -128,7 +130,7 @@ http://<HOST-IP>:3000
 
 ### Firewall konfigurieren
 
-Ports **3000** (Frontend) und **8080** (Backend/WebSocket) müssen für eingehende Verbindungen freigegeben sein.
+Für das Spielen reicht **Port 3000**: Das Frontend leitet alle Anfragen an das Backend weiter. Port 8080 muss nur freigegeben werden, wenn das Backend direkt erreichbar sein soll.
 
 **Windows (PowerShell als Admin):**
 ```powershell
@@ -151,13 +153,65 @@ docker compose -f docker-compose.full-stack.yml down
 docker compose -f docker-compose.full-stack.yml down -v
 ```
 
+### HTTPS für den Server (Testbetrieb)
+
+Für einen Server im Internet läuft zusätzlich **Caddy** davor (`docker-compose.https.yml`). Caddy holt und erneuert das Let's-Encrypt-Zertifikat selbst, leitet HTTP auf HTTPS um und ist der einzige öffentliche Einstieg (Ports **80** und **443**). Die Ports 3000 und 8080 werden in diesem Modus nicht mehr veröffentlicht. Ohne HTTPS gehen Passwörter und Tokens der Accounts im Klartext übers Netz, deshalb gehört dieser Modus auf jeden öffentlichen Server.
+
+1. **Hostnamen wählen:**
+   - ohne DNS: die IP-Adresse des Servers mit Bindestrichen plus `.sslip.io`, z. B. `203-0-113-5.sslip.io`
+   - mit eigener Domain: einen `A`-Eintrag anlegen, z. B. `test.iskaar.com` → IP des Servers. Bei Cloudflare den Eintrag auf „Nur DNS“ (graue Wolke) stellen.
+2. **`.env` anlegen:** `.env.example` nach `.env` kopieren und `PUBLIC_HOST` setzen (die Datei wird von Git ignoriert).
+3. **Starten:**
+   ```bash
+   docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml up --build -d
+   ```
+4. **Firewall:** Ports 80 und 443 eingehend freigeben (80 braucht Let's Encrypt für die Prüfung).
+5. **Prüfen:**
+   ```bash
+   curl -I https://<PUBLIC_HOST>/games        # HTTP/2 200
+   curl -I http://<PUBLIC_HOST>/              # 308, Location: https://...
+   ```
+
+Hinweise:
+- **Registrierung abschalten:** In der `.env` `REGISTRATION_ENABLED=false` setzen und den Stack mit demselben `up -d`-Befehl neu starten (nur das Backend wird neu erstellt). Das Backend lehnt `POST /auth/register` dann mit 403 ab, das Frontend blendet die Registrieren-Buttons zur Laufzeit aus (kein neuer Frontend-Build nötig). Bestehende Accounts können sich weiter anmelden. Ohne die Variable ist die Registrierung an.
+- Die Zertifikate liegen im Ordner `caddy-data/` (von Git ignoriert). Nicht löschen: Let's Encrypt begrenzt, wie oft pro Hostname ein Zertifikat ausgestellt wird. Der Ordner ist absichtlich kein Docker-Volume, damit `down -v` ihn nicht entfernt.
+- Es wird Docker Compose **2.24 oder neuer** gebraucht (`!reset`).
+- Der Browser verbindet den WebSocket automatisch über `wss://`.
+- Das Backend läuft mit dem Profil `local,docker` und erlaubt alle CORS-Origins. Für den Testbetrieb ist das gewollt.
+- Lokal testen: `PUBLIC_HOST=localhost` (Caddy nutzt dann seine eigene Test-CA, der Browser zeigt eine Warnung). Ist Port 80 belegt, `HTTP_PORT=8081` in der `.env` setzen.
+- Fehlersuche: `docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml logs caddy`. Typische Ursachen sind ein DNS-Eintrag auf die falsche IP oder eine geschlossene Firewall für Port 80/443.
+
+### Nur Releases deployen (ISKAAR-0111)
+
+Auf einen Server kommt nur ein Release, niemals `develop` oder ein Feature-Branch. Backend, Frontend und Deployment tragen dieselbe Version und sind jeweils mit dem Tag `vX.Y.Z` markiert. Vor jedem Start prÜft `scripts/check-release.sh`, dass alle drei Repositories genau auf demselben Release-Tag stehen und dass POM-`<revision>` und `package.json` diese Version tragen.
+
+```bash
+cd /opt/iskaar
+for r in iskaarBE iskaarFE Iskaar-deploy; do git -C $r fetch --tags; git -C $r checkout vX.Y.Z; done
+cd Iskaar-deploy
+./scripts/check-release.sh && docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml up --build -d
+```
+
+Das Skript bricht mit `NOT A RELEASE` ab, wenn ein Repository auf einem Branch oder einem anderen Tag steht oder die Versionen nicht zusammenpassen. PrÜfen ohne Server: `scripts/test-check-release.sh`.
+
+### Release-Pipeline (ISKAAR-0114)
+
+Der Workflow `.github/workflows/release.yml` (GitHub Actions) prüft und baut ein Release. Er startet, wenn im Deploy-Repository ein Tag `vX.Y.Z` gepusht wird (der Tag liegt auf `main`). Er veröffentlicht und deployt nichts und pusht nichts; das Deployment bleibt manuell (siehe oben).
+
+1. Backend und Frontend werden mit demselben Tag ausgecheckt.
+2. Die getaggten Commits müssen auf den Release-Branches liegen: Deploy `main`, Backend `main`, Frontend `master`.
+3. `scripts/check-release.sh`: gleicher Tag überall, POM und `package.json` tragen diese Version.
+4. Backend: `./mvnw clean install`. Frontend: `tsc`, `vitest` und `npm run build`.
+5. Die Docker-Images des Compose-Stacks werden gebaut (nicht gepusht).
+
+Einmalig einzurichten: im Deploy-Repository das Secret `RELEASE_READ_TOKEN` anlegen (Settings, Secrets and variables, Actions). Es ist ein Fine-grained Token mit Lesezugriff auf *Contents* von `iskaar-be` und `Iskaar-fe`.
 ### Troubleshooting
 
 | Problem | Lösung |
 |---------|--------|
 | Seite nicht erreichbar | Firewall-Regeln prüfen |
 | „502 Bad Gateway" | Backend noch nicht gestartet — warten oder Logs prüfen |
-| WebSocket schlägt fehl | Port 3000 muss offen sein |
+| WebSocket schlägt fehl | Port 3000 muss offen sein; `nginx.compose.conf` muss im Frontend-Container unter `/etc/nginx/conf.d/default.conf` eingebunden sein |
 | Keine Lobby-Verbindung | Alle Geräte im selben LAN/WLAN? |
 | Build schlägt fehl | `docker compose build --no-cache` |
 
