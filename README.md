@@ -181,6 +181,19 @@ Hinweise:
 - Lokal testen: `PUBLIC_HOST=localhost` (Caddy nutzt dann seine eigene Test-CA, der Browser zeigt eine Warnung). Ist Port 80 belegt, `HTTP_PORT=8081` in der `.env` setzen.
 - Fehlersuche: `docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml logs caddy`. Typische Ursachen sind ein DNS-Eintrag auf die falsche IP oder eine geschlossene Firewall für Port 80/443.
 
+### Nur Releases deployen (ISKAAR-0111)
+
+Auf einen Server kommt nur ein Release, niemals `develop` oder ein Feature-Branch. Backend, Frontend und Deployment tragen dieselbe Version und sind jeweils mit dem Tag `vX.Y.Z` markiert. Vor jedem Start prÜft `scripts/check-release.sh`, dass alle drei Repositories genau auf demselben Release-Tag stehen und dass POM-`<revision>` und `package.json` diese Version tragen.
+
+```bash
+cd /opt/iskaar
+for r in iskaarBE iskaarFE Iskaar-deploy; do git -C $r fetch --tags; git -C $r checkout vX.Y.Z; done
+cd Iskaar-deploy
+./scripts/check-release.sh && docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml up --build -d
+```
+
+Das Skript bricht mit `NOT A RELEASE` ab, wenn ein Repository auf einem Branch oder einem anderen Tag steht oder die Versionen nicht zusammenpassen. PrÜfen ohne Server: `scripts/test-check-release.sh`.
+
 ### Troubleshooting
 
 | Problem | Lösung |
