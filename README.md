@@ -194,6 +194,17 @@ cd Iskaar-deploy
 
 Das Skript bricht mit `NOT A RELEASE` ab, wenn ein Repository auf einem Branch oder einem anderen Tag steht oder die Versionen nicht zusammenpassen. PrÜfen ohne Server: `scripts/test-check-release.sh`.
 
+### Release-Pipeline (ISKAAR-0114)
+
+Der Workflow `.github/workflows/release.yml` (GitHub Actions) prüft und baut ein Release. Er startet, wenn im Deploy-Repository ein Tag `vX.Y.Z` gepusht wird (der Tag liegt auf `main`). Er veröffentlicht und deployt nichts und pusht nichts; das Deployment bleibt manuell (siehe oben).
+
+1. Backend und Frontend werden mit demselben Tag ausgecheckt.
+2. Die getaggten Commits müssen auf den Release-Branches liegen: Deploy `main`, Backend `main`, Frontend `master`.
+3. `scripts/check-release.sh`: gleicher Tag überall, POM und `package.json` tragen diese Version.
+4. Backend: `./mvnw clean install`. Frontend: `tsc`, `vitest` und `npm run build`.
+5. Die Docker-Images des Compose-Stacks werden gebaut (nicht gepusht).
+
+Einmalig einzurichten: im Deploy-Repository das Secret `RELEASE_READ_TOKEN` anlegen (Settings, Secrets and variables, Actions). Es ist ein Fine-grained Token mit Lesezugriff auf *Contents* von `iskaar-be` und `Iskaar-fe`.
 ### Troubleshooting
 
 | Problem | Lösung |
