@@ -84,6 +84,72 @@ docker compose -f docker-compose.full-stack.yml down
 docker compose -f docker-compose.full-stack.yml down -v
 ```
 
+### Datenbankzugriff
+
+PostgreSQL veröffentlicht keinen Port auf dem Host. Die Datenbank ist nur im Compose-Netzwerk erreichbar. Zugangsdaten laut `docker-compose.full-stack.yml`:
+
+| Eigenschaft | Wert |
+|---|---|
+| Datenbank | `iskaar` |
+| Benutzer | `iskaar` |
+| Passwort | `iskaar` |
+
+Wichtige Tabellen: `games` (Spielstände als JSONB-Snapshots), `accounts`, `player_profiles`, `auth_sessions`.
+
+#### Lokal und auf dem Server: psql im Container (ohne Änderung)
+
+Dieser Weg funktioniert auf dem eigenen Rechner und auf dem Server gleich. Auf dem Server vorher per SSH anmelden und ins Verzeichnis `Iskaar-deploy` wechseln. Das Passwort ist auf dem Server derselbe Standardwert, weil die Compose-Datei keine eigenen Zugangsdaten setzt.
+
+```bash
+# Interaktive SQL-Shell
+docker compose -f docker-compose.full-stack.yml exec postgres psql -U iskaar -d iskaar
+
+# Einzelne Abfrage
+docker compose -f docker-compose.full-stack.yml exec postgres psql -U iskaar -d iskaar -c "SELECT count(*) FROM games;"
+```
+
+Nützliche psql-Befehle: `\dt` (Tabellen), `\d games` (Spalten), `\q` (beenden).
+
+Ein Backup lässt sich auf demselben Weg erstellen:
+
+```bash
+docker compose -f docker-compose.full-stack.yml exec -T postgres pg_dump -U iskaar -d iskaar > iskaar-backup.sql
+```
+
+#### Lokal: Zugriff mit einem SQL-Client (DBeaver, IntelliJ, pgAdmin)
+
+Für einen Client auf dem Host muss der Port 5432 veröffentlicht werden. Dafür eine Override-Datei `docker-compose.db.yml` neben der Compose-Datei anlegen (nicht committen) und den Stack damit starten:
+
+```yaml
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+```
+
+```bash
+docker compose -f docker-compose.full-stack.yml -f docker-compose.db.yml up -d
+```
+
+Verbindung: `localhost:5432`, Datenbank `iskaar`, Benutzer `iskaar`, Passwort `iskaar` (JDBC: `jdbc:postgresql://localhost:5432/iskaar`). Die Bindung an `127.0.0.1` sorgt dafür, dass nur der eigene Rechner zugreifen kann. Ist lokal schon ein PostgreSQL auf 5432 aktiv, stattdessen z. B. `"127.0.0.1:5433:5432"` verwenden.
+
+#### Server: SQL-Client über SSH-Tunnel
+
+Auf dem Server den Port 5432 niemals öffentlich veröffentlichen und die Firewall dafür geschlossen lassen. Das Passwort ist der Standardwert `iskaar`. Für einen SQL-Client auf dem eigenen Rechner die Override-Datei wie oben auf dem Server anlegen, aber mit Bindung an `127.0.0.1` (nur der Server selbst erreicht den Port), und den Stack damit starten:
+
+```bash
+# auf dem Server (HTTPS-Betrieb)
+docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml -f docker-compose.db.yml up -d
+```
+
+Dann auf dem eigenen Rechner einen SSH-Tunnel öffnen und den Client auf `localhost:5432` richten:
+
+```bash
+ssh -N -L 5432:127.0.0.1:5432 <benutzer>@<PUBLIC_HOST>
+```
+
+Nach der Arbeit den Stack wieder ohne die Override-Datei starten (`up -d` ohne `-f docker-compose.db.yml`), damit der Port wieder geschlossen ist.
+
 ### Troubleshooting
 
 | Problem | Lösung |
