@@ -8,6 +8,7 @@ Gemeinsames Deployment-Repository für das Iskaar-Projekt. Enthält die Docker-C
 ├── .github/workflows/release.yml    # Release-Pipeline (Prüfung + Build eines Tags)
 ├── docker-compose.full-stack.yml    # Full-Stack: PostgreSQL + Backend + Frontend
 ├── docker-compose.https.yml         # Erweiterung: Caddy mit HTTPS (Server-Betrieb)
+├── docker-compose.db.yml            # Erweiterung: PostgreSQL auf 127.0.0.1:5432 für SQL-Clients
 ├── Caddyfile                        # Caddy-Konfiguration
 ├── nginx.compose.conf               # Nginx-Konfiguration des Frontend-Containers
 ├── .env.example                     # Vorlage für die .env (PUBLIC_HOST usw.)
@@ -86,19 +87,21 @@ docker compose -f docker-compose.full-stack.yml down -v
 
 ### Datenbankzugriff
 
-PostgreSQL veröffentlicht keinen Port auf dem Host. Die Datenbank ist nur im Compose-Netzwerk erreichbar. Zugangsdaten laut `docker-compose.full-stack.yml`:
+PostgreSQL veröffentlicht im normalen Betrieb keinen Port auf dem Host. Die Datenbank ist nur im Compose-Netzwerk erreichbar. Zugangsdaten:
 
 | Eigenschaft | Wert |
 |---|---|
 | Datenbank | `iskaar` |
 | Benutzer | `iskaar` |
-| Passwort | `iskaar` |
+| Passwort | `POSTGRES_PASSWORD` aus der `.env`, ohne Eintrag der Standardwert `iskaar` |
 
 Wichtige Tabellen: `games` (Spielstände als JSONB-Snapshots), `accounts`, `player_profiles`, `auth_sessions`.
 
-#### Lokal und auf dem Server: psql im Container (ohne Änderung)
+> **Passwort ändern:** PostgreSQL übernimmt `POSTGRES_PASSWORD` nur, wenn das Datenbank-Volume neu angelegt wird. Bei einer bestehenden Datenbank zuerst das Passwort in der Datenbank setzen (`ALTER USER iskaar PASSWORD '...';`), dann denselben Wert in die `.env` eintragen und den Stack mit `up -d` neu starten. Sonst kann sich das Backend nicht mehr verbinden. Details stehen in `.env.example`.
 
-Dieser Weg funktioniert auf dem eigenen Rechner und auf dem Server gleich. Auf dem Server vorher per SSH anmelden und ins Verzeichnis `Iskaar-deploy` wechseln. Das Passwort ist auf dem Server derselbe Standardwert, weil die Compose-Datei keine eigenen Zugangsdaten setzt.
+#### psql im Container (lokal und auf dem Server, ohne Änderung)
+
+Auf dem Server vorher per SSH anmelden und ins Verzeichnis `Iskaar-deploy` wechseln.
 
 ```bash
 # Interaktive SQL-Shell
@@ -106,49 +109,56 @@ docker compose -f docker-compose.full-stack.yml exec postgres psql -U iskaar -d 
 
 # Einzelne Abfrage
 docker compose -f docker-compose.full-stack.yml exec postgres psql -U iskaar -d iskaar -c "SELECT count(*) FROM games;"
+
+# Backup
+docker compose -f docker-compose.full-stack.yml exec -T postgres pg_dump -U iskaar -d iskaar > iskaar-backup.sql
 ```
 
 Nützliche psql-Befehle: `\dt` (Tabellen), `\d games` (Spalten), `\q` (beenden).
 
-Ein Backup lässt sich auf demselben Weg erstellen:
+#### Port für einen SQL-Client öffnen (`docker-compose.db.yml`)
+
+Ein SQL-Client (SQLTools, DBeaver, IntelliJ, pgAdmin) braucht einen Port. Die Override-Datei `docker-compose.db.yml` veröffentlicht PostgreSQL auf `127.0.0.1:5432`. Damit erreicht nur der Rechner selbst die Datenbank, auf dem der Stack läuft, nie das Netzwerk. Ist der Port belegt, legt `DB_PORT` in der `.env` einen anderen Host-Port fest.
 
 ```bash
-docker compose -f docker-compose.full-stack.yml exec -T postgres pg_dump -U iskaar -d iskaar > iskaar-backup.sql
-```
-
-#### Lokal: Zugriff mit einem SQL-Client (DBeaver, IntelliJ, pgAdmin)
-
-Für einen Client auf dem Host muss der Port 5432 veröffentlicht werden. Dafür eine Override-Datei `docker-compose.db.yml` neben der Compose-Datei anlegen (nicht committen) und den Stack damit starten:
-
-```yaml
-services:
-  postgres:
-    ports:
-      - "127.0.0.1:5432:5432"
-```
-
-```bash
+# lokal
 docker compose -f docker-compose.full-stack.yml -f docker-compose.db.yml up -d
-```
 
-Verbindung: `localhost:5432`, Datenbank `iskaar`, Benutzer `iskaar`, Passwort `iskaar` (JDBC: `jdbc:postgresql://localhost:5432/iskaar`). Die Bindung an `127.0.0.1` sorgt dafür, dass nur der eigene Rechner zugreifen kann. Ist lokal schon ein PostgreSQL auf 5432 aktiv, stattdessen z. B. `"127.0.0.1:5433:5432"` verwenden.
-
-#### Server: SQL-Client über SSH-Tunnel
-
-Auf dem Server den Port 5432 niemals öffentlich veröffentlichen und die Firewall dafür geschlossen lassen. Das Passwort ist der Standardwert `iskaar`. Für einen SQL-Client auf dem eigenen Rechner die Override-Datei wie oben auf dem Server anlegen, aber mit Bindung an `127.0.0.1` (nur der Server selbst erreicht den Port), und den Stack damit starten:
-
-```bash
 # auf dem Server (HTTPS-Betrieb)
 docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml -f docker-compose.db.yml up -d
 ```
 
-Dann auf dem eigenen Rechner einen SSH-Tunnel öffnen und den Client auf `localhost:5432` richten:
+Dabei wird nur der PostgreSQL-Container neu erstellt, die Daten bleiben im Volume. Ob der Port offen ist, zeigt `docker ps --format "{{.Names}} {{.Ports}}"`: Mit der Datei steht dort `127.0.0.1:5432->5432/tcp`, ohne sie nur `5432/tcp`.
+
+Nach der Arbeit den Stack wieder ohne `-f docker-compose.db.yml` starten, damit der Port geschlossen ist. Port 5432 in der Firewall des Servers nie freigeben.
+
+#### Lokal verbinden
+
+Verbindung: Host `localhost`, Port `5432` (bzw. `DB_PORT`), Datenbank `iskaar`, Benutzer `iskaar`, Passwort siehe oben. JDBC: `jdbc:postgresql://localhost:5432/iskaar`.
+
+#### Server: SQLTools über SSH
+
+SQLTools (in Kiro bzw. VS Code) baut den SSH-Tunnel selbst auf („Over SSH“). Voraussetzung: Der Stack auf dem Server läuft mit `docker-compose.db.yml` (siehe oben).
+
+| Bereich | Feld | Wert |
+|---|---|---|
+| Datenbank | Server/Host | `127.0.0.1` (aus Sicht des Servers) |
+| Datenbank | Port | `5432` |
+| Datenbank | Database / Username | `iskaar` / `iskaar` |
+| Datenbank | Password | Passwort der Datenbank auf dem Server |
+| Over SSH | Enabled | aktivieren |
+| SSH | Server Address | `<PUBLIC_HOST>` oder die IP des Servers |
+| SSH | Port | `22` |
+| SSH | Username | SSH-Benutzer auf dem Server |
+| SSH | Private Key File Path | z. B. `C:\Users\<name>\.ssh\id_ed25519` (Passphrase nur, falls der Key eine hat) |
+
+Einen SSH-Key statt eines SSH-Passworts verwenden: SQLTools speichert die Felder in den Einstellungen, ein Passwort stünde dort im Klartext.
+
+Ohne SQLTools geht es auch mit einem eigenen Tunnel. Danach den Client auf `localhost:5434` richten:
 
 ```bash
-ssh -N -L 5432:127.0.0.1:5432 <benutzer>@<PUBLIC_HOST>
+ssh -N -L 5434:127.0.0.1:5432 <benutzer>@<PUBLIC_HOST>
 ```
-
-Nach der Arbeit den Stack wieder ohne die Override-Datei starten (`up -d` ohne `-f docker-compose.db.yml`), damit der Port wieder geschlossen ist.
 
 ### Troubleshooting
 

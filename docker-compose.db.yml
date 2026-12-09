@@ -1,0 +1,11 @@
+# Database access for a SQL client (ISKAAR-0118). Use together with the full stack file, e.g. on the server:
+#
+#   docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml -f docker-compose.db.yml up -d
+#
+# PostgreSQL is published on 127.0.0.1 only, so it is reachable from the host itself (or through an SSH tunnel)
+# but never from the network. Do not change the address to 0.0.0.0 and keep port 5432 closed in the firewall.
+# Start the stack again without this file when you are done, to close the port.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
