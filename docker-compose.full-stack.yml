@@ -4,7 +4,9 @@ services:
     environment:
       POSTGRES_DB: iskaar
       POSTGRES_USER: iskaar
-      POSTGRES_PASSWORD: iskaar
+      # Set POSTGRES_PASSWORD in .env for a server (see .env.example). The password is only applied when the
+      # database volume is created; an existing volume keeps its old password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iskaar}
     volumes:
       - iskaar_data:/var/lib/postgresql/data
     healthcheck:
@@ -19,7 +21,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/iskaar
       SPRING_DATASOURCE_USERNAME: iskaar
-      SPRING_DATASOURCE_PASSWORD: iskaar
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-iskaar}
       SPRING_PROFILES_ACTIVE: local,docker
       # Account registration on/off (ISKAAR-0109). Set REGISTRATION_ENABLED=false in .env to switch it off.
       ISKAAR_REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}

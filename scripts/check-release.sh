@@ -4,7 +4,10 @@
 # Run this on the server before "docker compose ... up --build". It succeeds only if
 #   1. iskaarBE, iskaarFE and Iskaar-deploy are each checked out exactly at a release tag vX.Y.Z,
 #   2. all three tags are the same,
-#   3. the backend POM <revision> and the frontend package.json version equal that version.
+#   3. the backend POM <revision> and the frontend package.json version equal that version,
+#   4. each tagged commit is on the release branch on GitHub (ISKAAR-0119): backend origin/main,
+#      frontend origin/master, deployment origin/main. A tag set on develop or a feature branch
+#      is rejected. Run "git fetch --tags origin" first so origin/<branch> is current.
 #
 # Usage: scripts/check-release.sh [workspace-dir]
 #   workspace-dir contains the three repositories (default: parent of Iskaar-deploy).
@@ -39,5 +42,16 @@ fe_version="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$fe/iskaar-frontend/
 
 [ "$pom_version" = "$version" ] || fail "backend POM revision is '$pom_version', expected '$version'"
 [ "$fe_version" = "$version" ] || fail "frontend package.json version is '$fe_version', expected '$version'"
+
+on_release_branch() {
+  local repo="$1" branch="$2"
+  git -C "$repo" rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null \
+    || fail "$(basename "$repo"): origin/$branch not found (run: git -C $repo fetch --tags origin)"
+  git -C "$repo" merge-base --is-ancestor HEAD "refs/remotes/origin/$branch" \
+    || fail "$(basename "$repo"): tag $be_tag is not on origin/$branch"
+}
+on_release_branch "$be" main
+on_release_branch "$fe" master
+on_release_branch "$dep" main
 
 echo "OK: release $be_tag (backend, frontend and deployment agree)"
