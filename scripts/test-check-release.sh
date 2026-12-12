@@ -33,7 +33,16 @@ expect 1 "develop (no tag) is rejected"
 
 write_versions 0.9.0 0.9.0
 for r in iskaarBE iskaarFE Iskaar-deploy; do commit_all "$r" release; git -C "$tmp/$r" tag v0.9.0; done
-expect 0 "matching tags and versions pass"
+expect 1 "release branches unknown (no origin/main, origin/master) are rejected"
+
+# simulate the fetched release branches: the tag commits are on origin/main and origin/master
+release_branch() { # release_branch <repo> <branch> <commit>
+  git -C "$tmp/$1" update-ref "refs/remotes/origin/$2" "$3"
+}
+release_branch iskaarBE main v0.9.0
+release_branch iskaarFE master v0.9.0
+release_branch Iskaar-deploy main v0.9.0
+expect 0 "matching tags and versions on the release branches pass"
 
 git -C "$tmp/iskaarFE" tag -d v0.9.0 >/dev/null; git -C "$tmp/iskaarFE" tag v0.8.0
 expect 1 "different tags are rejected"
@@ -45,5 +54,16 @@ expect 1 "frontend version differing from the tag is rejected"
 write_versions 0.9.0 0.9.0; commit_all iskaarFE fixed; git -C "$tmp/iskaarFE" tag -f v0.9.0 >/dev/null
 echo more > "$tmp/iskaarBE/more"; commit_all iskaarBE after-tag
 expect 1 "backend commit after the tag (not exactly at the tag) is rejected"
+
+# a tag that is not on the release branch (e.g. set on develop) is rejected
+git -C "$tmp/iskaarBE" reset -q --hard v0.9.0
+release_branch iskaarFE master v0.9.0
+expect 0 "all repos exactly at the release tag on their release branches pass"
+git -C "$tmp/iskaarBE" checkout -q -b develop
+echo dev > "$tmp/iskaarBE/dev"; commit_all iskaarBE on-develop
+git -C "$tmp/iskaarBE" tag -f v0.9.0 >/dev/null
+printf '<project><properties>\n    <revision>0.9.0</revision>\n</properties></project>\n' > "$tmp/iskaarBE/iskaar/pom.xml"
+commit_all iskaarBE version-on-develop; git -C "$tmp/iskaarBE" tag -f v0.9.0 >/dev/null
+expect 1 "backend tag on develop (not on origin/main) is rejected"
 
 [ "$failures" -eq 0 ] && echo "ALL PASSED" || { echo "$failures FAILED"; exit 1; }

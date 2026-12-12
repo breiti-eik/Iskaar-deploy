@@ -230,7 +230,7 @@ cd Iskaar-deploy
 ./scripts/check-release.sh && docker compose -f docker-compose.full-stack.yml -f docker-compose.https.yml up --build -d
 ```
 
-Das Skript bricht mit `NOT A RELEASE` ab, wenn ein Repository auf einem Branch oder einem anderen Tag steht oder die Versionen nicht zusammenpassen. Prüfen ohne Server: `scripts/test-check-release.sh`.
+Das Skript bricht mit `NOT A RELEASE` ab, wenn ein Repository auf einem Branch oder einem anderen Tag steht, die Versionen nicht zusammenpassen oder ein Tag nicht auf dem Release-Branch liegt (Backend und Deployment `origin/main`, Frontend `origin/master`). Ein Tag auf `develop` oder einem Feature-Branch wird also nie deployt (ISKAAR-0117). Deshalb vorher `git fetch --tags origin`, damit `origin/main` bzw. `origin/master` aktuell sind. Prüfen ohne Server: `scripts/test-check-release.sh`.
 
 ## Release-Pipeline (ISKAAR-0114)
 
