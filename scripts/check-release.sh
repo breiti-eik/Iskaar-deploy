@@ -5,7 +5,7 @@
 #   1. iskaarBE, iskaarFE and Iskaar-deploy are each checked out exactly at a release tag vX.Y.Z,
 #   2. all three tags are the same,
 #   3. the backend POM <revision> and the frontend package.json version equal that version,
-#   4. each tagged commit is on the release branch on GitHub (ISKAAR-0117): backend origin/main,
+#   4. each tagged commit is on the release branch on GitHub (ISKAAR-0119): backend origin/main,
 #      frontend origin/master, deployment origin/main. A tag set on develop or a feature branch
 #      is rejected. Run "git fetch --tags origin" first so origin/<branch> is current.
 #
